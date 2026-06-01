@@ -1,0 +1,11 @@
+services:
+  bot:
+    build:
+      context: .
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      MINIFLUX_API_KEY: ${MINIFLUX_API_KEY}
+      MINIFLUX_URL: ${MINIFLUX_URL}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AUTO_CURATION_INTERVAL: ${AUTO_CURATION_INTERVAL:-30m}
