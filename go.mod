@@ -6,6 +6,9 @@ require (
 	codeberg.org/readeck/go-readability/v2 v2.1.1
 	github.com/anthropics/anthropic-sdk-go v1.45.0
 	github.com/bwmarrin/discordgo v0.29.0
+	github.com/google/uuid v1.6.0
+	github.com/lib/pq v1.12.3
+	github.com/pgvector/pgvector-go v0.4.0
 	miniflux.app/v2 v2.3.0
 )
 

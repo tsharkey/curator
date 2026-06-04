@@ -1,261 +1,244 @@
 package bot
 
 import (
+	"fmt"
 	"log"
-	"strings"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
 	"github.com/tsharkey/curator/src/curator"
 	"github.com/tsharkey/curator/src/news"
-	miniflux "miniflux.app/v2/client"
 )
 
 type AutoCurator struct {
-	news     *news.News
-	curator  *curator.Curator
-	interval time.Duration
-	stopChan chan struct{}
+	bot               *Bot
+	newsClient        *news.News
+	curatorClient     *curator.Curator
+	channelID         string
+	batchSize         int
+	markSkippedAsRead bool
+	ticker            *time.Ticker
+	stopChan          chan bool
 }
 
-func NewAutoCurator(newsClient *news.News, curatorClient *curator.Curator, interval time.Duration) *AutoCurator {
+func NewAutoCurator(bot *Bot, newsClient *news.News, curatorClient *curator.Curator, channelID string, batchSize int, markSkippedAsRead bool) *AutoCurator {
 	return &AutoCurator{
-		news:     newsClient,
-		curator:  curatorClient,
-		interval: interval,
-		stopChan: make(chan struct{}),
+		bot:               bot,
+		newsClient:        newsClient,
+		curatorClient:     curatorClient,
+		channelID:         channelID,
+		batchSize:         batchSize,
+		markSkippedAsRead: markSkippedAsRead,
+		stopChan:          make(chan bool),
 	}
 }
 
 func (ac *AutoCurator) Start() {
-	log.Printf("Starting auto-curation service with interval: %v", ac.interval)
-	
-	ticker := time.NewTicker(ac.interval)
-	defer ticker.Stop()
-
-	// Run once immediately
-	ac.curateNewArticles()
-
-	for {
-		select {
-		case <-ticker.C:
-			ac.curateNewArticles()
-		case <-ac.stopChan:
-			log.Println("Auto-curation service stopped")
-			return
-		}
+	// Calculate time until next 6 AM
+	now := time.Now()
+	next6AM := time.Date(now.Year(), now.Month(), now.Day(), 6, 0, 0, 0, now.Location())
+	if now.After(next6AM) {
+		next6AM = next6AM.Add(24 * time.Hour)
 	}
+
+	log.Printf("Auto-curator will start at %v", next6AM)
+
+	// Wait until 6 AM, then start the ticker
+	go func() {
+		time.Sleep(time.Until(next6AM))
+
+		// Run immediately at 6 AM
+		ac.RunCuration()
+
+		// Then run every 24 hours
+		ac.ticker = time.NewTicker(24 * time.Hour)
+		defer ac.ticker.Stop()
+
+		for {
+			select {
+			case <-ac.ticker.C:
+				ac.RunCuration()
+			case <-ac.stopChan:
+				log.Println("Auto-curator stopped")
+				return
+			}
+		}
+	}()
 }
 
 func (ac *AutoCurator) Stop() {
+	if ac.ticker != nil {
+		ac.ticker.Stop()
+	}
 	close(ac.stopChan)
 }
 
-func (ac *AutoCurator) curateNewArticles() {
-	log.Println("🔄 Starting auto-curation cycle...")
+func (ac *AutoCurator) RunCuration() {
+	log.Println("Starting auto-curation process...")
+	startTime := time.Now()
 
-	totalProcessed := 0
-	offset := 0
-	limit := 50 // Process 50 articles per batch
-
-	for {
-		// Fetch unread articles from Miniflux with pagination
-		entries, err := ac.news.Entries(&miniflux.Filter{
-			Status:    "unread",
-			Limit:     limit,
-			Offset:    offset,
-			Order:     "published_at",
-			Direction: "desc",
-		})
-		if err != nil {
-			log.Printf("❌ Error fetching unread articles (offset %d): %s", offset, err)
-			return
-		}
-
-		// If no more articles, we're done
-		if len(entries.Entries) == 0 {
-			if totalProcessed == 0 {
-				log.Println("📭 No unread articles found")
-			} else {
-				log.Printf("✅ Auto-curation cycle completed. Processed %d total articles", totalProcessed)
-			}
-			return
-		}
-
-		log.Printf("📰 Processing batch %d-%d (%d articles)", offset+1, offset+len(entries.Entries), len(entries.Entries))
-
-		// Process this batch of articles
-		batchProcessed := 0
-		for i, entry := range entries.Entries {
-			articleNum := offset + i + 1
-			
-			// Skip articles tagged with "videos" (YouTube videos that can't be curated)
-			if ac.isVideoContent(*entry) {
-				log.Printf("📹 Skipping video content (article %d): %s", articleNum, entry.Title)
-				continue
-			}
-			
-			log.Printf("🔍 Curating article %d: %s", articleNum, entry.Title)
-			
-			result, err := ac.curateEntry(*entry)
-			if err != nil {
-				log.Printf("❌ Error curating article '%s': %s", entry.Title, err)
-				continue
-			}
-
-			// Log the curation result
-			log.Printf("✅ CURATION RESULT:")
-			log.Printf("   %s Recommendation: %s", result.GetEmoji(), result.Recommendation)
-			log.Printf("   💭 Reasoning: %s", result.Reasoning)
-			log.Printf("   📰 Title: %s", entry.Title)
-			log.Printf("   🔗 URL: %s", entry.URL)
-			log.Printf("   📅 Published: %s", entry.Date.Format("2006-01-02 15:04"))
-			log.Printf("   📂 Feed: %s", entry.Feed.Title)
-			log.Println("   " + strings.Repeat("-", 80))
-			
-			batchProcessed++
-		}
-
-		totalProcessed += batchProcessed
-		
-		// If we got fewer articles than the limit, we've reached the end
-		if len(entries.Entries) < limit {
-			log.Printf("✅ Auto-curation cycle completed. Processed %d total articles", totalProcessed)
-			return
-		}
-
-		// Move to next batch
-		offset += limit
-		log.Printf("📄 Moving to next batch (offset: %d)", offset)
-	}
-}
-
-func (ac *AutoCurator) curateEntry(entry miniflux.Entry) (curator.CurationResult, error) {
-	// Check if the entry has sufficient content
-	if ac.hasInsufficientContent(entry) {
-		log.Printf("📄 Entry has insufficient content, using URL-based curation for: %s", entry.Title)
-		
-		// Use URL-based curation
-		urlResult, err := ac.curator.CurateArticleFromURL(entry.URL)
-		if err != nil {
-			return curator.CurationResult{}, err
-		}
-		
-		// Convert URLCurationResult to CurationResult
-		return curator.CurationResult{
-			Recommendation: urlResult.Recommendation,
-			Reasoning:      urlResult.Reasoning,
-		}, nil
-	}
-
-	// Use standard Miniflux entry curation
-	minifluxResult, err := ac.curator.CurateArticle(entry)
+	entries, err := ac.newsClient.GetAllUnreadEntries(ac.batchSize)
 	if err != nil {
-		return curator.CurationResult{}, err
+		log.Printf("Error fetching unread entries: %v", err)
+		ac.sendErrorNotification(fmt.Sprintf("Failed to fetch articles: %v", err))
+		return
 	}
 
-	return curator.CurationResult{
-		Recommendation: minifluxResult.Recommendation,
-		Reasoning:      minifluxResult.Reasoning,
-	}, nil
+	if len(entries) == 0 {
+		log.Println("No unread entries to curate")
+		return
+	}
+
+	log.Printf("Processing %d unread entries", len(entries))
+
+	var readCount, skipCount, maybeCount, skippedCount int
+	var entriesToMarkRead []int64
+
+	for i, entry := range entries {
+		log.Printf("Processing entry %d/%d: %s", i+1, len(entries), entry.Title)
+
+		// Check if entry is already audited
+		alreadyAudited, err := ac.curatorClient.IsEntryAlreadyAudited(entry.ID)
+		if err != nil {
+			log.Printf("Error checking audit status for entry %d (%s): %v", entry.ID, entry.Title, err)
+			continue
+		}
+
+		if alreadyAudited {
+			log.Printf("Skipping already audited entry %d (%s)", entry.ID, entry.Title)
+			skippedCount++
+			continue
+		}
+
+		result, err := ac.curatorClient.CurateMinifluxEntry(*entry)
+		if err != nil {
+			log.Printf("Error curating entry %d (%s): %v", entry.ID, entry.Title, err)
+			continue
+		}
+
+		switch result.Recommendation {
+		case "read":
+			readCount++
+			ac.sendReadNotification(result)
+		case "maybe":
+			maybeCount++
+			// Do nothing - leave in feed
+		case "skip":
+			skipCount++
+			if ac.markSkippedAsRead {
+				entriesToMarkRead = append(entriesToMarkRead, entry.ID)
+			}
+		}
+
+		// Small delay to avoid overwhelming APIs
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// Mark skipped entries as read if enabled
+	if ac.markSkippedAsRead && len(entriesToMarkRead) > 0 {
+		log.Printf("Marking %d skipped entries as read", len(entriesToMarkRead))
+		err := ac.newsClient.MarkEntriesAsRead(entriesToMarkRead)
+		if err != nil {
+			log.Printf("Error marking entries as read: %v", err)
+		}
+	} else if len(entriesToMarkRead) > 0 {
+		log.Printf("Would mark %d skipped entries as read (disabled by configuration)", len(entriesToMarkRead))
+	}
+
+	duration := time.Since(startTime)
+	log.Printf("Auto-curation completed in %v. Read: %d, Maybe: %d, Skip: %d, Already Audited: %d",
+		duration, readCount, maybeCount, skipCount, skippedCount)
+
+	ac.sendSummaryNotification(readCount, maybeCount, skipCount, skippedCount, duration)
 }
 
-func (ac *AutoCurator) hasInsufficientContent(entry miniflux.Entry) bool {
-	content := strings.TrimSpace(entry.Content)
-	
-	// Consider content insufficient if:
-	// 1. It's empty or very short (less than 100 characters)
-	// 2. It only contains HTML tags with minimal text
-	// 3. It appears to be just a summary or excerpt
-	
-	if len(content) < 100 {
-		return true
+func (ac *AutoCurator) sendReadNotification(result curator.MinifluxCurationResult) {
+	embed := &discordgo.MessageEmbed{
+		Title:       "📖 Article Recommended",
+		Description: result.Entry.Title,
+		URL:         result.Entry.URL,
+		Color:       0x00ff00, // Green
+		Fields: []*discordgo.MessageEmbedField{
+			{
+				Name:   "Summary",
+				Value:  result.Summary,
+				Inline: false,
+			},
+			{
+				Name:   "Reasoning",
+				Value:  result.Reasoning,
+				Inline: false,
+			},
+			{
+				Name:   "Feed",
+				Value:  result.Entry.Feed.Title,
+				Inline: true,
+			},
+			{
+				Name:   "Published",
+				Value:  result.Entry.Date.Format("Jan 2, 2006"),
+				Inline: true,
+			},
+		},
+		Timestamp: time.Now().Format(time.RFC3339),
 	}
-	
-	// Remove HTML tags and check actual text content
-	// This is a simple check - could be enhanced with proper HTML parsing
-	textContent := strings.ReplaceAll(content, "<", " <")
-	textContent = strings.ReplaceAll(textContent, ">", "> ")
-	
-	// Count actual text vs HTML
-	words := strings.Fields(textContent)
-	textWords := 0
-	for _, word := range words {
-		if !strings.HasPrefix(word, "<") && !strings.HasSuffix(word, ">") {
-			textWords++
-		}
+
+	_, err := ac.bot.Session.ChannelMessageSendEmbed(ac.channelID, embed)
+	if err != nil {
+		log.Printf("Error sending read notification: %v", err)
 	}
-	
-	// If less than 50 actual words, consider it insufficient
-	if textWords < 50 {
-		return true
-	}
-	
-	// Check for common indicators of incomplete content
-	lowerContent := strings.ToLower(content)
-	insufficientIndicators := []string{
-		"read more",
-		"continue reading",
-		"full article",
-		"click here",
-		"view original",
-		"read the full",
-		"...",
-	}
-	
-	for _, indicator := range insufficientIndicators {
-		if strings.Contains(lowerContent, indicator) {
-			return true
-		}
-	}
-	
-	return false
 }
 
-func (ac *AutoCurator) isVideoContent(entry miniflux.Entry) bool {
-	// Check if the entry is tagged with "videos"
-	for _, tag := range entry.Tags {
-		if strings.ToLower(tag) == "videos" {
-			return true
-		}
+func (ac *AutoCurator) sendSummaryNotification(readCount, maybeCount, skipCount, skippedCount int, duration time.Duration) {
+	embed := &discordgo.MessageEmbed{
+		Title: "🤖 Auto-Curation Summary",
+		Color: 0x0099ff, // Blue
+		Fields: []*discordgo.MessageEmbedField{
+			{
+				Name:   "📖 Recommended",
+				Value:  fmt.Sprintf("%d articles", readCount),
+				Inline: true,
+			},
+			{
+				Name:   "🤔 Maybe",
+				Value:  fmt.Sprintf("%d articles", maybeCount),
+				Inline: true,
+			},
+			{
+				Name:   "❌ Skipped",
+				Value:  fmt.Sprintf("%d articles", skipCount),
+				Inline: true,
+			},
+			{
+				Name:   "🔄 Already Audited",
+				Value:  fmt.Sprintf("%d articles", skippedCount),
+				Inline: true,
+			},
+			{
+				Name:   "⏱️ Duration",
+				Value:  duration.Round(time.Second).String(),
+				Inline: true,
+			},
+		},
+		Timestamp: time.Now().Format(time.RFC3339),
 	}
-	
-	// Additional checks for video content that might not be tagged
-	lowerTitle := strings.ToLower(entry.Title)
-	lowerURL := strings.ToLower(entry.URL)
-	
-	// Check for YouTube URLs
-	if strings.Contains(lowerURL, "youtube.com") || strings.Contains(lowerURL, "youtu.be") {
-		return true
+
+	_, err := ac.bot.Session.ChannelMessageSendEmbed(ac.channelID, embed)
+	if err != nil {
+		log.Printf("Error sending summary notification: %v", err)
 	}
-	
-	// Check for other video platforms
-	videoPlatforms := []string{
-		"vimeo.com",
-		"twitch.tv",
-		"tiktok.com",
-		"instagram.com/reel",
-		"instagram.com/p", // Instagram posts that might be videos
+}
+
+func (ac *AutoCurator) sendErrorNotification(errorMsg string) {
+	embed := &discordgo.MessageEmbed{
+		Title:       "❌ Auto-Curation Error",
+		Description: errorMsg,
+		Color:       0xff0000, // Red
+		Timestamp:   time.Now().Format(time.RFC3339),
 	}
-	
-	for _, platform := range videoPlatforms {
-		if strings.Contains(lowerURL, platform) {
-			return true
-		}
+
+	_, err := ac.bot.Session.ChannelMessageSendEmbed(ac.channelID, embed)
+	if err != nil {
+		log.Printf("Error sending error notification: %v", err)
 	}
-	
-	// Check for video-related keywords in title
-	videoKeywords := []string{
-		"[video]",
-		"(video)",
-		"watch:",
-		"video:",
-	}
-	
-	for _, keyword := range videoKeywords {
-		if strings.Contains(lowerTitle, keyword) {
-			return true
-		}
-	}
-	
-	return false
 }

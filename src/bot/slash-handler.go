@@ -8,8 +8,8 @@ import (
 
 func (b *Bot) SlashHandler() func(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	return func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-		log.Printf("Received interaction: %s", i.ApplicationCommandData().Name)
-		if i.ApplicationCommandData().Name == "ping" {
+		switch i.ApplicationCommandData().Name {
+		case "ping":
 			err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
 				Data: &discordgo.InteractionResponseData{
@@ -19,10 +19,10 @@ func (b *Bot) SlashHandler() func(s *discordgo.Session, i *discordgo.Interaction
 			if err != nil {
 				log.Printf("Error responding to interaction: %s", err)
 			}
-		} else if i.ApplicationCommandData().Name == "news" {
-			b.NewsHandler()(s, i)
-		} else if i.ApplicationCommandData().Name == "curate" {
+		case "curate":
 			b.CuratorHandler()(s, i)
+		case "auto-curate":
+			b.AutoCurateHandler()(s, i)
 		}
 	}
 }

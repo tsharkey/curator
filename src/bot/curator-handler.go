@@ -82,8 +82,8 @@ func (b *Bot) curateArticleAsync(s *discordgo.Session, i *discordgo.InteractionC
 			followUpContent = fmt.Sprintf("❌ **Curation Failed**\n\nSorry, I couldn't curate that article: %s", res.err.Error())
 		} else {
 			// Format successful response
-			followUpContent = fmt.Sprintf("✅ **Article Curation Complete**\n\n**[%s](%s)**\n%s **Recommendation:** %s\n💭 **Reasoning:** %s", 
-				res.result.Title, res.result.URL, res.result.GetEmoji(), res.result.Recommendation, res.result.Reasoning)
+			followUpContent = fmt.Sprintf("✅ **Article Curation Complete**\n\n**[%s](%s)**\n**Recommendation:** %s\n💭 **Reasoning:** %s",
+				res.result.Title, res.result.URL, res.result.Recommendation, res.result.Reasoning)
 		}
 	case <-ctx.Done():
 		log.Printf("Curation timeout for URL '%s'", articleURL)
@@ -96,7 +96,7 @@ func (b *Bot) curateArticleAsync(s *discordgo.Session, i *discordgo.InteractionC
 	})
 	if err != nil {
 		log.Printf("Error sending follow-up message: %s", err)
-		
+
 		// Fallback: try to send a regular message to the channel
 		if i.ChannelID != "" {
 			_, err = s.ChannelMessageSend(i.ChannelID, followUpContent)
@@ -106,4 +106,3 @@ func (b *Bot) curateArticleAsync(s *discordgo.Session, i *discordgo.InteractionC
 		}
 	}
 }
-
