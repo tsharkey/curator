@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Curation Report</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .header h1 {
+            margin: 0 0 10px 0;
+            font-size: 2.5em;
+            font-weight: 300;
+        }
+        .header .subtitle {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+        .stat {
+            text-align: center;
+        }
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #fff;
+        }
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+        .articles {
+            display: grid;
+            gap: 25px;
+            margin-top: 30px;
+        }
+        .article {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+            border-left: 4px solid #28a745;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .article:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+        }
+        .article-title {
+            font-size: 1.4em;
+            font-weight: 600;
+            margin: 0 0 15px 0;
+            color: #2c3e50;
+        }
+        .article-title a {
+            color: inherit;
+            text-decoration: none;
+        }
+        .article-title a:hover {
+            color: #3498db;
+            text-decoration: underline;
+        }
+        .article-meta {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            color: #6c757d;
+            flex-wrap: wrap;
+        }
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .meta-icon {
+            font-size: 1.1em;
+        }
+        .section {
+            margin-bottom: 20px;
+        }
+        .section-title {
+            font-weight: 600;
+            color: #495057;
+            margin-bottom: 8px;
+            font-size: 1.05em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .section-content {
+            color: #6c757d;
+            line-height: 1.7;
+        }
+        .summary {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 3px solid #17a2b8;
+        }
+        .reasoning {
+            background-color: #fff3cd;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 3px solid #ffc107;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 50px;
+            padding: 20px;
+            color: #6c757d;
+            font-size: 0.9em;
+        }
+        .no-articles {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6c757d;
+        }
+        .no-articles-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            .header h1 {
+                font-size: 2em;
+            }
+            .stats {
+                gap: 15px;
+            }
+            .article-meta {
+                flex-direction: column;
+                gap: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📖 Daily Curation Report</h1>
+        <div class="subtitle">Generated on Wednesday, June 4, 2026 at 6:00 AM</div>
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-number">3</div>
+                <div class="stat-label">Recommended Articles</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="articles">
+        <article class="article">
+            <h2 class="article-title">
+                <a href="https://example.com/advanced-go-patterns" target="_blank" rel="noopener noreferrer">
+                    Advanced Go Concurrency Patterns for Production Systems
+                </a>
+            </h2>
+            
+            <div class="article-meta">
+                <div class="meta-item">
+                    <span class="meta-icon">📰</span>
+                    <span>Go Blog</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-icon">📅</span>
+                    <span>Jun 3, 2026</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>📋</span>
+                    Summary
+                </div>
+                <div class="section-content summary">
+                    This article explores advanced concurrency patterns in Go, including worker pools, fan-in/fan-out patterns, and context-based cancellation. The author shares real-world examples from scaling a high-throughput API service, demonstrating how proper goroutine management can improve both performance and reliability.
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>💡</span>
+                    Why Recommended
+                </div>
+                <div class="section-content reasoning">
+                    Written from deep production experience with specific, actionable patterns. Goes beyond basic concurrency concepts to address real scaling challenges with concrete examples and performance metrics.
+                </div>
+            </div>
+        </article>
+
+        <article class="article">
+            <h2 class="article-title">
+                <a href="https://example.com/career-growth-senior" target="_blank" rel="noopener noreferrer">
+                    The Hidden Skills That Separate Senior Engineers from Everyone Else
+                </a>
+            </h2>
+            
+            <div class="article-meta">
+                <div class="meta-item">
+                    <span class="meta-icon">📰</span>
+                    <span>Engineering Leadership</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-icon">📅</span>
+                    <span>Jun 2, 2026</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>📋</span>
+                    Summary
+                </div>
+                <div class="section-content summary">
+                    Based on 15 years of engineering management, this piece identifies the non-technical skills that distinguish senior engineers: systems thinking, risk assessment, and the ability to navigate organizational complexity. Includes specific examples of how these skills manifest in day-to-day work and decision-making.
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>💡</span>
+                    Why Recommended
+                </div>
+                <div class="section-content reasoning">
+                    Offers genuine insights from extensive management experience rather than generic career advice. Focuses on the subtle, often unspoken aspects of senior-level work that aren't covered in typical engineering content.
+                </div>
+            </div>
+        </article>
+
+        <article class="article">
+            <h2 class="article-title">
+                <a href="https://example.com/warhammer-new-codex" target="_blank" rel="noopener noreferrer">
+                    Warhammer 40K: New Codex Changes Shake Up Competitive Meta
+                </a>
+            </h2>
+            
+            <div class="article-meta">
+                <div class="meta-item">
+                    <span class="meta-icon">📰</span>
+                    <span>Warhammer Community</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-icon">📅</span>
+                    <span>Jun 4, 2026</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>📋</span>
+                    Summary
+                </div>
+                <div class="section-content summary">
+                    The latest Space Marines codex introduces significant changes to unit costs and abilities, potentially shifting the competitive landscape. Analysis includes point cost adjustments, new stratagems, and early tournament results showing how these changes affect army composition and tactics.
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">
+                    <span>💡</span>
+                    Why Recommended
+                </div>
+                <div class="section-content reasoning">
+                    Timely coverage of recent rule changes with concrete data from early competitive play. Provides actionable insights for players looking to adapt their armies to the new meta.
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div class="footer">
+        <p>🤖 Generated by Curator Auto-Curation System</p>
+    </div>
+</body>
+</html>

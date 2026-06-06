@@ -3,6 +3,7 @@ package bot
 import (
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -93,6 +94,7 @@ func (ac *AutoCurator) RunCuration() {
 
 	var readCount, skipCount, maybeCount, skippedCount int
 	var entriesToMarkRead []int64
+	reportBuilder := NewReportBuilder()
 
 	for i, entry := range entries {
 		log.Printf("Processing entry %d/%d: %s", i+1, len(entries), entry.Title)
@@ -119,7 +121,7 @@ func (ac *AutoCurator) RunCuration() {
 		switch result.Recommendation {
 		case "read":
 			readCount++
-			ac.sendReadNotification(result)
+			reportBuilder.AddArticle(result)
 		case "maybe":
 			maybeCount++
 			// Do nothing - leave in feed
@@ -149,43 +151,46 @@ func (ac *AutoCurator) RunCuration() {
 	log.Printf("Auto-curation completed in %v. Read: %d, Maybe: %d, Skip: %d, Already Audited: %d",
 		duration, readCount, maybeCount, skipCount, skippedCount)
 
+	// Send HTML report if there are recommended articles
+	if reportBuilder.HasArticles() {
+		ac.sendHTMLReport(reportBuilder)
+	}
+
 	ac.sendSummaryNotification(readCount, maybeCount, skipCount, skippedCount, duration)
 }
 
-func (ac *AutoCurator) sendReadNotification(result curator.MinifluxCurationResult) {
-	embed := &discordgo.MessageEmbed{
-		Title:       "📖 Article Recommended",
-		Description: result.Entry.Title,
-		URL:         result.Entry.URL,
-		Color:       0x00ff00, // Green
-		Fields: []*discordgo.MessageEmbedField{
-			{
-				Name:   "Summary",
-				Value:  result.Summary,
-				Inline: false,
-			},
-			{
-				Name:   "Reasoning",
-				Value:  result.Reasoning,
-				Inline: false,
-			},
-			{
-				Name:   "Feed",
-				Value:  result.Entry.Feed.Title,
-				Inline: true,
-			},
-			{
-				Name:   "Published",
-				Value:  result.Entry.Date.Format("Jan 2, 2006"),
-				Inline: true,
-			},
-		},
-		Timestamp: time.Now().Format(time.RFC3339),
+func (ac *AutoCurator) sendHTMLReport(reportBuilder *ReportBuilder) {
+	htmlContent, err := reportBuilder.GenerateHTML()
+	if err != nil {
+		log.Printf("Error generating HTML report: %v", err)
+		return
 	}
 
-	_, err := ac.bot.Session.ChannelMessageSendEmbed(ac.channelID, embed)
+	// Create a simple embed with the HTML report
+	embed := &discordgo.MessageEmbed{
+		Title:       "📖 Daily Curation Report",
+		Description: fmt.Sprintf("Found %d recommended articles", reportBuilder.GetArticleCount()),
+		Color:       0x28a745, // Green
+		Timestamp:   time.Now().Format(time.RFC3339),
+	}
+
+	// Send the embed first
+	_, err = ac.bot.Session.ChannelMessageSendEmbed(ac.channelID, embed)
 	if err != nil {
-		log.Printf("Error sending read notification: %v", err)
+		log.Printf("Error sending HTML report embed: %v", err)
+		return
+	}
+
+	// Send the HTML content as a file attachment
+	file := &discordgo.File{
+		Name:        fmt.Sprintf("curation-report-%s.html", time.Now().Format("2006-01-02")),
+		ContentType: "text/html",
+		Reader:      strings.NewReader(htmlContent),
+	}
+
+	_, err = ac.bot.Session.ChannelFileSend(ac.channelID, file.Name, file.Reader)
+	if err != nil {
+		log.Printf("Error sending HTML report file: %v", err)
 	}
 }
 
